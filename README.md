@@ -1,124 +1,125 @@
 # LaunchGrid
 
-Um launcher de apps para macOS no estilo do antigo Launchpad: grade paginada em tela cheia (ou em janela), busca instantânea, pastas, ordenação personalizada e atalhos globais. Escrito em Swift puro (AppKit + SwiftUI), sem dependências externas e sem rede.
+A macOS app launcher in the spirit of the old Launchpad: a paged, full-screen (or windowed) grid of your apps with instant search, folders, custom ordering and global shortcuts. Written in plain Swift (AppKit + SwiftUI), with no third-party dependencies and no network access.
 
-> **Projeto independente.** O LaunchGrid foi feito por inspiração no [LaunchOS](https://launchosapp.com) e não tem nenhuma ligação com a Remix Design Studio. Nenhum código, asset ou texto do LaunchOS foi copiado; o que existe aqui foi escrito do zero a partir do comportamento observado. "LaunchOS" é marca de seus respectivos donos.
+> **Independent project.** LaunchGrid was built as a personal project inspired by [LaunchOS](https://launchosapp.com) and has no affiliation with Remix Design Studio. No code, assets or text from LaunchOS were copied; everything here was written from scratch based on observed behavior. "LaunchOS" is a trademark of its respective owners.
 
-## O que dá para fazer
+> **Language note.** The app's interface is currently in Brazilian Portuguese (pt-BR).
 
-| Área | Recurso |
+## Features
+
+| Area | What you get |
 |---|---|
-| **Abrir** | Atalho global configurável, tecla F4 / botão do Launchpad (Touch Bar), hot corner em qualquer canto (com tecla modificadora opcional) e pinça no trackpad (3, 4 ou 5 dedos) |
-| **Navegar** | Páginas com arraste e inércia, setas do teclado, bolinhas de página (dá para deslizar sobre elas), busca digitando direto |
-| **Organizar** | Ordenação por nome, data de adição, última abertura, frequência de uso ou **Personalizada** com arrastar e soltar |
-| **Pastas** | Criar pasta pelo menu, arrastar um app para dentro, renomear, tirar da pasta, desfazer |
-| **Seleção em lote** | ⌘+clique em vários apps → nova pasta, mover para pasta ou ocultar de uma vez |
-| **Layout** | Importar o layout do Launchpad do sistema, exportar/importar backup (`.lgbackup`), organizar em pastas por categoria |
-| **Apps** | Ocultar/mostrar, mostrar no Finder, desinstalar (com lista dos arquivos associados, vai para o Lixo) |
-| **Aparência** | Tela cheia ou janela, fundo escuro, imagem do wallpaper desfocada ou vidro, grade configurável, ocultar nomes, escolher em qual tela abrir, ícone na barra de menus e/ou no Dock |
+| **Open it** | Configurable global shortcut, the F4 / Launchpad key (Touch Bar), a hot corner on any corner (with an optional modifier key) and a trackpad pinch (3, 4 or 5 fingers) |
+| **Navigate** | Pages with drag and momentum, arrow keys, page dots (you can slide across them), type-to-search |
+| **Order** | Sort by name, date added, last opened, usage frequency, or **Custom** with drag and drop |
+| **Folders** | Create from the context menu, drag an app onto a folder, rename, take an app out, ungroup |
+| **Batch actions** | ⌘+click several apps → new folder, move to folder, or hide them all at once |
+| **Layout** | Import the system Launchpad layout, export/import backups (`.lgbackup`), auto-organize into folders by category |
+| **Apps** | Hide/unhide, reveal in Finder, uninstall (shows the associated files first and moves everything to the Trash) |
+| **Appearance** | Full screen or window, dark background, blurred wallpaper or glass effect, configurable grid size, hide names, choose which display it opens on, menu bar icon and/or Dock icon |
 
-## Requisitos
+## Requirements
 
-- macOS 13 ou mais novo
-- Xcode Command Line Tools (`xcode-select --install`) para compilar
+- macOS 13 or later
+- Xcode Command Line Tools (`xcode-select --install`) to build
 
-## Instalar
+## Install
 
 ```bash
-git clone <url-do-repositorio> launchgrid
+git clone <repository-url> launchgrid
 cd launchgrid
 ./build.sh --install
 ```
 
-O `build.sh` compila com `swiftc`, monta o `LaunchGrid.app`, assina e (com `--install`) copia para `/Applications` e abre. Sem `--install`, o app fica em `build/LaunchGrid.app`.
+`build.sh` compiles with `swiftc`, assembles `LaunchGrid.app`, signs it and (with `--install`) copies it to `/Applications` and launches it. Without `--install`, the app is left in `build/LaunchGrid.app`.
 
-Sobre a assinatura: o macOS associa as permissões (Acessibilidade, Full Disk Access) à assinatura do app. Sem certificado, o `build.sh` assina de forma ad hoc e **você precisará conceder as permissões de novo a cada build**. Para mantê-las, crie um certificado autoassinado de code signing no Keychain Access e informe o nome dele em `LG_SIGN_IDENTITY` (variável de ambiente ou um arquivo `.build.local` na raiz, que o git ignora):
+About signing: macOS ties permissions (Accessibility, Full Disk Access) to the app's signature. Without a certificate, `build.sh` signs ad hoc and **you will have to grant the permissions again after every build**. To keep them, create a self-signed code-signing certificate in Keychain Access and set its name in `LG_SIGN_IDENTITY` (environment variable, or a `.build.local` file at the repo root, which git ignores):
 
 ```bash
-echo 'LG_SIGN_IDENTITY="Meu Certificado Local"' > .build.local
+echo 'LG_SIGN_IDENTITY="My Local Certificate"' > .build.local
 ```
 
-Use `LG_ADHOC=1 ./build.sh` para forçar a assinatura ad hoc. O bundle id padrão é `com.matheus.launchgrid`; troque no `build.sh` se for distribuir sua própria build.
+Use `LG_ADHOC=1 ./build.sh` to force ad hoc signing. The default bundle id is `com.matheus.launchgrid`; change it in `build.sh` if you distribute your own build.
 
-## Permissões
+## Permissions
 
-O LaunchGrid só pede o que cada recurso precisa, e funciona sem nenhuma delas (com menos recursos):
+LaunchGrid only asks for what each feature needs, and it works without any of them (with fewer features):
 
-| Permissão | Para quê | Sem ela |
+| Permission | Used for | Without it |
 |---|---|---|
-| **Acessibilidade** | Atalho global, F4 e pinça no trackpad | Esses gatilhos não funcionam; o resto sim |
-| **Full Disk Access** | Ordenar por **frequência de uso** (lê o histórico de uso do macOS) | Cai para o contador do Spotlight |
-| **Automação** (Finder) | — | Não é usada |
+| **Accessibility** | Global shortcut, F4 key and trackpad pinch | Those triggers don't work; everything else does |
+| **Full Disk Access** | Sorting by **usage frequency** (reads macOS's app usage history) | Falls back to Spotlight's use counter |
 
-Tudo roda localmente. Nada é enviado para a internet.
+Everything runs locally. Nothing is sent over the network.
 
-## Como usar
+## Usage
 
-- **Abrir/fechar:** atalho configurado nos Ajustes, F4, hot corner ou pinça. `Esc` fecha. Clicar numa área vazia também fecha (configurável).
-- **Menu principal:** botão ao lado da busca → Ajustes, Ordenar Por, Modo de exibição, Sensibilidade da rolagem, Layout (importar/exportar/organizar).
-- **Reordenar:** escolha *Ordenar Por → Personalizada* e arraste os ícones.
-- **Pastas:** clique direito num app → *Nova pasta com este app*; ou arraste um app sobre uma pasta.
-- **Vários de uma vez:** ⌘+clique para selecionar, depois clique direito.
-- **Desinstalar:** clique direito → *Desinstalar…* mostra tudo o que será movido para o Lixo e pede confirmação. Apps do sistema não podem ser desinstalados.
+- **Open/close:** the shortcut set in Settings, F4, the hot corner or the pinch. `Esc` closes. Clicking an empty area also closes (configurable).
+- **Main menu:** the button next to the search field → Settings, Sort By, Display Mode, Scroll Sensitivity, Layout (import/export/organize).
+- **Reorder:** choose *Sort By → Custom* and drag the icons.
+- **Folders:** right-click an app → *New folder with this app*, or drag an app onto a folder.
+- **Several at once:** ⌘+click to select, then right-click.
+- **Uninstall:** right-click → *Uninstall…* lists everything that will be moved to the Trash and asks for confirmation. System apps can't be uninstalled.
 
-## Onde ficam os dados
+## Where data lives
 
-| O quê | Onde |
+| What | Where |
 |---|---|
-| Layout (ordem, pastas, apelidos) | `~/Library/Application Support/LaunchGrid/layout.json` |
-| Preferências | `UserDefaults` (`com.matheus.launchgrid`) |
+| Layout (order, folders, aliases) | `~/Library/Application Support/LaunchGrid/layout.json` |
+| Preferences | `UserDefaults` (`com.matheus.launchgrid`) |
 
-O arquivo de layout é JSON versionado e identifica os apps pelo **bundle id**, então mover um app de pasta não perde a posição dele.
+The layout file is versioned JSON and identifies apps by **bundle id**, so moving an app to another folder doesn't lose its position.
 
-## Como o código funciona
+## How the code works
 
-São ~1.800 linhas em `Sources/`, sem pacotes de terceiros.
+About 1,800 lines in `Sources/`, no third-party packages.
 
 ```
 Sources/
-├── main.swift            Ponto de entrada (app em modo "accessory", sem ícone no Dock por padrão)
-├── AppDelegate.swift     Janela overlay por tela, atalho/F4 (event tap), rolagem por gesto, barra de menus
-├── AppStore.swift        Varre as pastas de apps; lê nome, ícone, categoria e datas (Spotlight)
-├── LauncherView.swift    Modelo (ordenação, pastas, seleção) e as views SwiftUI (grade, células, pasta aberta)
-├── LayoutStore.swift     Persistência do layout em JSON, por bundle id; operações de pasta
-├── LayoutTransfer.swift  Importar do Launchpad do sistema, backup/restauração, organizar por categoria
-├── UsageStats.swift      Tempo de uso por app (SQLite, somente leitura)
-├── Triggers.swift        Hot corner (timer) e pinça (event tap só de escuta)
-├── Uninstaller.swift     Localiza arquivos associados e move para o Lixo
-├── Settings.swift        Preferências (UserDefaults) e fundo/wallpaper
-└── SettingsView.swift    Janela de Ajustes
+├── main.swift            Entry point (accessory app: no Dock icon by default)
+├── AppDelegate.swift     One overlay window per display, shortcut/F4 (event tap), scroll gestures, menu bar
+├── AppStore.swift        Scans app folders; reads name, icon, category and dates (Spotlight)
+├── LauncherView.swift    Model (sorting, folders, selection) and SwiftUI views (grid, cells, open folder)
+├── LayoutStore.swift     JSON layout persistence keyed by bundle id; folder operations
+├── LayoutTransfer.swift  Import from the system Launchpad, backup/restore, organize by category
+├── UsageStats.swift      Per-app usage time (read-only SQLite)
+├── Triggers.swift        Hot corner (timer) and pinch (listen-only event tap)
+├── Uninstaller.swift     Finds associated files and moves them to the Trash
+├── Settings.swift        Preferences (UserDefaults) and background/wallpaper
+└── SettingsView.swift    Settings window
 ```
 
-Pontos de design que valem conhecer:
+Design notes worth knowing:
 
-- **Modelo de ordenação.** `LauncherModel.reorder()` calcula a lista do nível superior (apps fora de pasta + pastas) e uma lista plana para a busca. Na ordem Personalizada, as pastas entram na ordem como `folder:<id>`. Em outras ordenações, as pastas vêm primeiro.
-- **Pastas.** Uma pasta é um `AppItem` com `isFolder = true` e `children`. O ícone é desenhado com um `NSImage` (grade 3×3 dos ícones internos), então a grade trata app e pasta do mesmo jeito.
-- **Frequência de uso.** `UsageStats` abre o banco de uso do macOS em modo somente leitura e soma o tempo por bundle id nos últimos 30 dias. Se o acesso for negado, o app usa o contador do Spotlight e segue funcionando.
-- **Importar do Launchpad.** `LaunchpadImport` lê o SQLite do Dock (`items`, `apps`, `groups`): raiz → páginas → apps ou grupos, e converte para ordem + pastas. Roda só em leitura.
-- **Gatilhos.** F4 e o atalho usam um event tap ativo (para poder consumir a tecla). A pinça usa um tap só de escuta e conta os dedos. O hot corner é um timer de 0,1 s sobre a posição do mouse, e ignora cantos "internos" entre duas telas.
-- **Desempenho.** Ícones são carregados fora da thread principal durante a varredura, e a grade só renderiza a página atual e as vizinhas.
+- **Ordering model.** `LauncherModel.reorder()` builds the top-level list (apps outside folders + folders) and a flat list used for search. In Custom order, folders take part in the ordering as `folder:<id>`. In other sort modes, folders come first.
+- **Folders.** A folder is an `AppItem` with `isFolder = true` and `children`. Its icon is drawn into an `NSImage` (a 3×3 grid of the inner icons), so the grid treats apps and folders the same way.
+- **Usage frequency.** `UsageStats` opens macOS's usage database read-only and sums usage time per bundle id over the last 30 days. If access is denied, the app falls back to Spotlight's counter and keeps working.
+- **Launchpad import.** `LaunchpadImport` reads the Dock's SQLite database (`items`, `apps`, `groups`): root → pages → apps or groups, and converts it into an order plus folders. It is strictly read-only.
+- **Triggers.** F4 and the shortcut use an active event tap (so the key can be consumed). The pinch uses a listen-only tap and counts fingers. The hot corner is a 0.1 s timer over the mouse position, and it ignores "inner" corners between two displays.
+- **Performance.** Icons are loaded off the main thread during the scan, and the grid only renders the current page and its neighbors.
 
-### Variáveis de ambiente (depuração)
+### Environment variables (debugging)
 
-| Variável | Efeito |
+| Variable | Effect |
 |---|---|
-| `LG_DEBUG=1` | Logs de teclas/gestos |
-| `LG_LAYOUT_PATH=/caminho/layout.json` | Usa outro arquivo de layout (útil em testes) |
-| `LG_ADHOC=1` | Usado no `build.sh` para assinar de forma ad hoc |
-| `LG_SIGN_IDENTITY` | Certificado de code signing usado pelo `build.sh` |
+| `LG_DEBUG=1` | Logs keys/gestures |
+| `LG_LAYOUT_PATH=/path/layout.json` | Uses a different layout file (useful in tests) |
+| `LG_ADHOC=1` | Makes `build.sh` sign ad hoc |
+| `LG_SIGN_IDENTITY` | Code-signing certificate used by `build.sh` |
 
-Argumento de linha de comando: `--show` abre o launcher assim que o app inicia.
+Command-line argument: `--show` opens the launcher as soon as the app starts.
 
-## Limitações conhecidas
+## Known limitations
 
-- O app não é notarizado; ao rodar em outra máquina o macOS pode pedir para liberar em *Ajustes do Sistema → Privacidade e Segurança*.
-- Os gestos de pinça e o hot corner podem conflitar com os do sistema; desative o equivalente nos Ajustes do macOS se necessário.
-- A pinça depende da Acessibilidade e não foi testada em todos os modelos de trackpad.
+- The app is not notarized; on another machine macOS may ask you to allow it in *System Settings → Privacy & Security*.
+- The pinch gesture and hot corner may conflict with the system's own; turn off the equivalent in macOS settings if needed.
+- The pinch depends on Accessibility and hasn't been tested on every trackpad model.
 
-## Contribuir
+## Contributing
 
-Issues e pull requests são bem-vindos. O projeto não tem dependências: `./build.sh` basta para compilar. Antes de abrir um PR, rode `swiftc -typecheck Sources/*.swift` e teste na interface (pastas, arraste, hot corner).
+Issues and pull requests are welcome. The project has no dependencies: `./build.sh` is all you need to build. Before opening a PR, run `swiftc -typecheck Sources/*.swift` and try your change in the UI (folders, drag and drop, hot corner).
 
-## Licença
+## License
 
-MIT — veja [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
