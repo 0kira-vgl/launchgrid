@@ -1,0 +1,62 @@
+# --- Build e artefatos ---
+build/
+*.app
+*.dSYM/
+*.o
+*.cstemp
+.build/
+DerivedData/
+
+# --- Config local e assinatura (pessoal) ---
+.build.local
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.keychain
+*.keychain-db
+
+# --- Segredos ---
+.env
+.env.*
+*.secret
+secrets.*
+credentials*
+
+# --- Pesquisa sobre o LaunchOS (engenharia reversa; não publicar) ---
+docs/launchos-re/
+LaunchOS*
+*.arm64
+*.x86_64
+decomp/
+*.ghidra
+*.gpr
+*.rep/
+
+# --- Dados do usuário (layout e backups podem listar os apps instalados) ---
+layout.json
+*.lgbackup
+*.launchos
+
+# --- Logs e temporários ---
+*.log
+*.tmp
+*.swp
+
+# --- Ferramentas de IA e editores (contexto/memória local) ---
+.claude/
+.serena/
+.cursor/
+.aider*
+CLAUDE.md
+AGENTS.md
+.idea/
+.vscode/
+
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.Spotlight-V100
+.Trashes
