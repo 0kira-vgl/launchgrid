@@ -149,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in
             guard let self = self, self.visible else { return e }
             switch e.keyCode {
-            case 53: self.hide(); return nil                       // esc
+            case 53: if self.model.editing { self.model.editing = false } else { self.hide() }; return nil   // esc
             case 43 where e.modifierFlags.contains(.command): self.model.onSettings(); return nil   // ⌘,
             case 123 where self.model.query.isEmpty: self.model.go(-1); return nil
             case 124 where self.model.query.isEmpty: self.model.go(1); return nil
@@ -166,7 +166,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let m = self.model
             if e.phase == .began || e.phase == .mayBegin { self.scrollAcc = 0; self.lastDelta = 0 }
-            if m.isSettling { return e }
             if e.phase == .changed || e.phase == .began {
                 self.scrollAcc += raw; self.lastDelta = raw
                 var off = self.scrollAcc * 1.4                   // finger distance -> page distance

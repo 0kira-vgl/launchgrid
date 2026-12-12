@@ -25,10 +25,12 @@ final class LauncherModel: ObservableObject {
     @Published var page = 0
     @Published var dragOffset: CGFloat = 0
     var stride: CGFloat = 1400
-    private var settling = false
     @Published private(set) var ordered: [AppItem] = []      // nível superior: apps fora de pasta + pastas
     private var flat: [AppItem] = []                           // todos os apps (busca)
     @Published var openFolder: String?
+    @Published var editing = false                    // clique longo: ícones tremem e mostram o ×
+    @Published var dragging: String?
+    @Published var dropTarget: String?
     @Published var selection = Set<String>()        // bundle ids (⌘-clique)
     var apps: [AppItem] = [] { didSet { reorder() } }
     @Published var sort: SortMode { didSet { ud.set(sort.rawValue, forKey: "sort"); reorder() } }
@@ -102,6 +104,7 @@ final class LauncherModel: ObservableObject {
     }
     /// Arrastar sobre uma pasta coloca o app dentro; sobre qualquer outro item, reordena.
     func drop(_ dragged: String, on target: String) {
+        guard query.isEmpty, openFolder == nil else { return }
         if target.hasPrefix("folder:"), !dragged.hasPrefix("folder:"), let item = flat.first(where: { $0.bundleId == dragged }) {
             move(item, toFolder: target)
         } else { move(dragged, to: target) }
@@ -138,14 +141,18 @@ final class LauncherModel: ObservableObject {
     func rename(_ folder: AppItem, to name: String) { LayoutStore.shared.renameFolder(folder.id.replacingOccurrences(of: "folder:", with: ""), to: name); reorder() }
     var folderItems: [AppItem] { ordered.filter(\.isFolder) }
 
-    /// Reordenação por arraste (só no modo Personalizada): coloca `dragged` na posição de `target`.
+    /// Reordenação por arraste: a ordem visível vira a ordem Personalizada.
     func move(_ dragged: String, to target: String) {
-        guard sort == .custom, dragged != target else { return }
+        guard query.isEmpty, dragged != target else { return }
         var ids = ordered.map(\.bundleId)
         guard let from = ids.firstIndex(of: dragged), let to = ids.firstIndex(of: target) else { return }
         ids.insert(ids.remove(at: from), at: to)
         LayoutStore.shared.setCustomOrder(ids)
-        reorder()
+        if sort != .custom { sort = .custom } else { reorder() }
+    }
+
+    func clickEmpty() {
+        if editing { editing = false } else if Settings.shared.closeOnEmpty { onClose() }
     }
 
     var filtered: [AppItem] {
@@ -160,25 +167,20 @@ final class LauncherModel: ObservableObject {
         let n = min(max(page + delta, 0), pageCount - 1)
         if n != page { withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { page = n } }
     }
-    func reset(goHome: Bool = true) { query = ""; if goHome { page = 0 }; dragOffset = 0; settling = false }
+    func reset(goHome: Bool = true) {
+        query = ""; if goHome { page = 0 }; dragOffset = 0
+        editing = false; dragging = nil; dropTarget = nil
+    }
 
-    /// Finish a live drag: commit to the next/previous page (animating the remaining distance) or snap back.
+    /// Finish a live drag. Page and offset animate together, so the dots follow immediately
+    /// and a new swipe can start before the spring ends.
     func endDrag(commit dir: Int) {
         let target = page + dir
-        guard dir != 0, target >= 0, target < pageCount else {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragOffset = 0 }
-            return
-        }
-        settling = true
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) { dragOffset = -CGFloat(dir) * stride }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { [weak self] in
-            guard let self = self, self.settling else { return }
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { self.page = target; self.dragOffset = 0 }
-            self.settling = false
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
+            if dir != 0, target >= 0, target < pageCount { page = target }
+            dragOffset = 0
         }
     }
-    var isSettling: Bool { settling }
 }
 
 /// Native NSMenu on mouse-down, so press → drag → release selects an item like any macOS menu.
@@ -248,7 +250,12 @@ struct LauncherView: View {
             let top: CGFloat = 175 - 62 - 20            // first row sits ~175pt from the top
             let cellH = min(138, (geo.size.height - 66 - 118) / CGFloat(model.rows))
             ZStack {
-                Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { if st.closeOnEmpty { model.onClose() } }
+                Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { model.clickEmpty() }
+                HStack(spacing: 0) {                       // margens: parar o arraste aqui troca de página
+                    DropZone(onClick: model.clickEmpty, onHover: { model.go(-1) }).frame(width: (geo.size.width - gridW) / 2)
+                    Spacer(minLength: 0)
+                    DropZone(onClick: model.clickEmpty, onHover: { model.go(1) }).frame(width: (geo.size.width - gridW) / 2)
+                }
                 VStack(spacing: 0) {
                     searchBar.padding(.top, 44)
                     PagesView(model: model, width: gridW, cellH: cellH).padding(.top, top - 44 - 6)
@@ -283,9 +290,17 @@ struct LauncherView: View {
         .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
     }
 
-    private var dots: some View {
+    private var dots: some View { PageDots(model: model) }
+}
+
+/// Só os pontos; a cápsula aparece apenas enquanto o botão está pressionado sobre eles.
+struct PageDots: View {
+    @ObservedObject var model: LauncherModel
+    @GestureState private var pressed = false
+
+    var body: some View {
         let d: CGFloat = 7, gap: CGFloat = 10, padX: CGFloat = 14
-        return Group {
+        Group {
             if model.pageCount > 1 {
                 HStack(spacing: gap) {
                     ForEach(0..<model.pageCount, id: \.self) { p in
@@ -293,17 +308,19 @@ struct LauncherView: View {
                     }
                 }
                 .padding(.horizontal, padX).frame(height: 26)
-                .background(Capsule().fill(.white.opacity(0.08)))
+                .background(Capsule().fill(.white.opacity(pressed ? 0.14 : 0)))
                 .contentShape(Capsule())
                 // press and slide across the dots, like the iPhone home screen
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local).onChanged { v in
-                    let idx = Int(((v.location.x - padX + gap / 2) / (d + gap)).rounded(.down))
-                    let p = min(max(idx, 0), model.pageCount - 1)
-                    if p != model.page {
-                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { model.page = p }
-                    }
-                })
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .updating($pressed) { _, state, _ in state = true }
+                    .onChanged { v in
+                        let idx = Int(((v.location.x - padX + gap / 2) / (d + gap)).rounded(.down))
+                        let p = min(max(idx, 0), model.pageCount - 1)
+                        if p != model.page {
+                            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.95)) { model.page = p }
+                        }
+                    })
             }
         }.frame(height: 26)
     }
@@ -327,7 +344,8 @@ struct PagesView: View {
         ZStack(alignment: .topLeading) {
             ForEach(max(0, pg - 1)...min(model.pageCount - 1, pg + 1), id: \.self) { p in
                 PageGrid(items: Array(apps.dropFirst(p * per).prefix(per)), cols: cols, rows: rows, cellW: cellW, cellH: cellH, icon: icon,
-                         showNames: !Settings.shared.hideNames, custom: model.sort == .custom, model: model, selection: model.selection, onMove: { model.drop($0, on: $1) }, onLaunch: { model.activate($0) }, onClose: model.onClose)
+                         showNames: !Settings.shared.hideNames, model: model, selection: model.selection, editing: model.editing,
+                         dragging: model.dragging, dropTarget: model.dropTarget)
                     .frame(width: width, height: h, alignment: .topLeading)
                     .offset(x: CGFloat(p - pg) * (width + 120) + model.dragOffset)
             }
@@ -345,13 +363,11 @@ struct PageGrid: View, Equatable {
     let cols: Int, rows: Int
     let cellW: CGFloat, cellH: CGFloat, icon: CGFloat
     let showNames: Bool
-    let custom: Bool
     let model: LauncherModel
     let selection: Set<String>
-    let onMove: (String, String) -> Void
-    let onLaunch: (AppItem) -> Void
-    let onClose: () -> Void
-    static func == (a: PageGrid, b: PageGrid) -> Bool { a.custom == b.custom && a.selection == b.selection && a.items == b.items && a.cols == b.cols && a.rows == b.rows && a.showNames == b.showNames && a.cellW == b.cellW && a.cellH == b.cellH }
+    let editing: Bool
+    let dragging: String?, dropTarget: String?
+    static func == (a: PageGrid, b: PageGrid) -> Bool { a.editing == b.editing && a.dragging == b.dragging && a.dropTarget == b.dropTarget && a.selection == b.selection && a.items == b.items && a.cols == b.cols && a.rows == b.rows && a.showNames == b.showNames && a.cellW == b.cellW && a.cellH == b.cellH }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -360,48 +376,79 @@ struct PageGrid: View, Equatable {
                     ForEach(0..<cols, id: \.self) { c in
                         let i = r * cols + c
                         if i < items.count {
-                            AppCell(item: items[i], size: icon, showName: showNames, selected: selection.contains(items[i].bundleId))
-                                .frame(width: cellW, height: cellH)
-                                .onTapGesture {
-                                    if NSEvent.modifierFlags.contains(.command) { model.toggleSelect(items[i]) }
-                                    else if !selection.isEmpty { model.selection = [] }       // clique simples só limpa a seleção
-                                    else { onLaunch(items[i]) }
-                                }
-                                .modifier(ReorderModifier(enabled: custom, id: items[i].bundleId, onMove: onMove))
-                                .contextMenu {
-                                    let item = items[i]
-                                    if selection.count > 1 && selection.contains(item.bundleId) {
-                                        Button("Nova pasta com \(selection.count) apps") { model.folderFromSelection() }
-                                        if !model.folderItems.isEmpty {
-                                            Menu("Mover \(selection.count) apps para pasta") { ForEach(model.folderItems) { f in Button(f.name) { model.moveSelection(toFolder: f.id) } } }
-                                        }
-                                        Button("Ocultar \(selection.count) apps") { model.hideSelection() }
-                                        Button("Limpar seleção") { model.selection = [] }
-                                    } else {
-                                        Button(item.isFolder ? "Abrir pasta" : "Abrir") { onLaunch(item) }
-                                        if item.isFolder {
-                                            Button("Desfazer pasta") { model.ungroup(item) }
-                                        } else {
-                                            Button("Nova pasta com este app") { model.newFolder(with: item) }
-                                            if !model.folderItems.isEmpty {
-                                                Menu("Mover para pasta") { ForEach(model.folderItems) { f in Button(f.name) { model.move(item, toFolder: f.id) } } }
-                                            }
-                                            Button("Mostrar no Finder") { onClose(); NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
-                                            Button("Ocultar do LaunchGrid") { Settings.shared.hide(item.id) }
-                                            if Uninstaller.canUninstall(item) {
-                                                Button("Desinstalar…") {
-                                                    onClose()
-                                                    Uninstaller.run(item) { NotificationCenter.default.post(name: .lgRescan, object: nil) }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                        } else { Color.clear.frame(width: cellW, height: cellH) }
+                            cell(items[i]).frame(width: cellW, height: cellH)
+                        } else {
+                            DropZone(onClick: model.clickEmpty, onDrop: { id in
+                                if let last = items.last { model.move(id, to: last.bundleId) }
+                            }).frame(width: cellW, height: cellH)
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func cell(_ item: AppItem) -> some View {
+        let deletable = editing && Uninstaller.canUninstall(item) && item.bundleId != Bundle.main.bundleIdentifier
+        return AppCell(item: item, size: icon, showName: showNames,
+                       selected: selection.contains(item.bundleId) || dropTarget == item.bundleId,
+                       editing: editing, deletable: deletable)
+            .opacity(dragging == item.bundleId ? 0.3 : 1)
+            .overlay(CellInteraction { v in
+                let m = model
+                v.item = item; v.iconSize = icon
+                v.blocked = { m.openFolder != nil }
+                v.onClick = { flags in
+                    if m.editing { if item.isFolder { m.activate(item) } }
+                    else if flags.contains(.command) { m.toggleSelect(item) }
+                    else if !m.selection.isEmpty { m.selection = [] }       // clique simples só limpa a seleção
+                    else { m.activate(item) }
+                }
+                v.onLongPress = { m.editing = true }
+                v.onBadge = deletable ? { uninstall(item, m) } : nil
+                v.onDragStart = { m.dragging = item.bundleId }
+                v.onDragEnd = { m.dragging = nil; m.dropTarget = nil }
+                v.onTarget = { on in
+                    if on { m.dropTarget = item.bundleId } else if m.dropTarget == item.bundleId { m.dropTarget = nil }
+                }
+                v.onDrop = { m.drop($0, on: item.bundleId) }
+                v.makeMenu = { menu(for: item, m) }
+            })
+    }
+
+    private func menu(for item: AppItem, _ m: LauncherModel) -> NSMenu {
+        let menu = NSMenu(); menu.autoenablesItems = false
+        func add(_ title: String, _ block: @escaping () -> Void) { menu.addItem(MenuItemAction(title, block)) }
+        func folders(_ title: String, _ block: @escaping (String) -> Void) {
+            guard !m.folderItems.isEmpty else { return }
+            let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let sm = NSMenu(); sm.autoenablesItems = false
+            m.folderItems.forEach { f in sm.addItem(MenuItemAction(f.name) { block(f.id) }) }
+            it.submenu = sm; menu.addItem(it)
+        }
+        if m.selection.count > 1 && m.selection.contains(item.bundleId) {
+            add("Nova pasta com \(m.selection.count) apps") { m.folderFromSelection() }
+            folders("Mover \(m.selection.count) apps para pasta") { m.moveSelection(toFolder: $0) }
+            add("Ocultar \(m.selection.count) apps") { m.hideSelection() }
+            add("Limpar seleção") { m.selection = [] }
+            return menu
+        }
+        add(item.isFolder ? "Abrir pasta" : "Abrir") { m.activate(item) }
+        if item.isFolder {
+            add("Desfazer pasta") { m.ungroup(item) }
+        } else {
+            add("Nova pasta com este app") { m.newFolder(with: item) }
+            folders("Mover para pasta") { m.move(item, toFolder: $0) }
+            add("Mostrar no Finder") { m.onClose(); NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            add("Ocultar do LaunchGrid") { Settings.shared.hide(item.id) }
+            if Uninstaller.canUninstall(item) { add("Desinstalar…") { uninstall(item, m) } }
+        }
+        return menu
+    }
+
+    private func uninstall(_ item: AppItem, _ m: LauncherModel) {
+        m.onClose()
+        DispatchQueue.main.async { Uninstaller.run(item) { NotificationCenter.default.post(name: .lgRescan, object: nil) } }
     }
 }
 
@@ -410,9 +457,23 @@ struct AppCell: View {
     let size: CGFloat
     var showName = true
     var selected = false
+    var editing = false
+    var deletable = false
     var body: some View {
         VStack(spacing: 9) {
-            Image(nsImage: item.icon).resizable().interpolation(.high).frame(width: size, height: size)
+            TimelineView(.animation(paused: !editing)) { t in       // tremor do modo de edição
+                let phase = Double(abs(item.id.hashValue % 100)) / 16
+                Image(nsImage: item.icon).resizable().interpolation(.high).frame(width: size, height: size)
+                    .rotationEffect(.degrees(editing ? sin(t.date.timeIntervalSinceReferenceDate * 26 + phase) * 1.8 : 0))
+            }
+            .frame(width: size, height: size)
+            .overlay(alignment: .topLeading) {
+                if deletable {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.black)
+                        .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.92)))
+                        .offset(x: -7, y: -7)
+                }
+            }
             if showName {
                 Text(item.name).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                     .lineLimit(1).truncationMode(.tail).frame(maxWidth: size * 1.9)
@@ -421,27 +482,6 @@ struct AppCell: View {
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(selected ? 0.2 : 0)))
         .contentShape(Rectangle())
-    }
-}
-
-
-/// Arrastar e soltar para reordenar (ativo só na ordenação Personalizada).
-struct ReorderModifier: ViewModifier {
-    let enabled: Bool
-    let id: String
-    let onMove: (String, String) -> Void
-    func body(content: Content) -> some View {
-        if enabled {
-            content
-                .onDrag { NSItemProvider(object: id as NSString) }
-                .onDrop(of: [.text], isTargeted: nil) { providers in
-                    guard let p = providers.first else { return false }
-                    _ = p.loadObject(ofClass: NSString.self) { obj, _ in
-                        if let dragged = obj as? String { DispatchQueue.main.async { onMove(dragged, id) } }
-                    }
-                    return true
-                }
-        } else { content }
     }
 }
 
@@ -478,8 +518,16 @@ struct FolderOverlay: View {
                     ForEach(folder.children) { app in
                         AppCell(item: app, size: 72)
                             .frame(width: 130, height: 120)
-                            .onTapGesture { withAnimation { model.openFolder = nil }; model.onLaunch(app) }
-                            .contextMenu { Button("Tirar da pasta") { model.takeOut(app) } }
+                            .overlay(CellInteraction { v in
+                                let m = model
+                                v.item = app; v.iconSize = 72
+                                v.onClick = { _ in m.openFolder = nil; m.onLaunch(app) }
+                                v.makeMenu = {
+                                    let menu = NSMenu(); menu.autoenablesItems = false
+                                    menu.addItem(MenuItemAction("Tirar da pasta") { m.takeOut(app) })
+                                    return menu
+                                }
+                            })
                     }
                 }
             }

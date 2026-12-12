@@ -12,7 +12,9 @@ A macOS app launcher in the spirit of the old Launchpad: a paged, full-screen (o
 |---|---|
 | **Open it** | Configurable global shortcut, the F4 / Launchpad key (Touch Bar), a hot corner on any corner (with an optional modifier key) and a trackpad pinch (3, 4 or 5 fingers) |
 | **Navigate** | Pages with drag and momentum, arrow keys, page dots (you can slide across them), type-to-search |
-| **Order** | Sort by name, date added, last opened, usage frequency, or **Custom** with drag and drop |
+| **Order** | Sort by name, date added, last opened, usage frequency, or **Custom**; dragging an icon switches to Custom |
+| **Edit mode** | Press and hold an icon: icons wiggle and removable apps get a × button |
+| **Dock** | Drag an app from the grid onto the Dock |
 | **Folders** | Create from the context menu, drag an app onto a folder, rename, take an app out, ungroup |
 | **Batch actions** | ⌘+click several apps → new folder, move to folder, or hide them all at once |
 | **Layout** | Import the system Launchpad layout, export/import backups (`.lgbackup`), auto-organize into folders by category |
@@ -57,7 +59,9 @@ Everything runs locally. Nothing is sent over the network.
 
 - **Open/close:** the shortcut set in Settings, F4, the hot corner or the pinch. `Esc` closes. Clicking an empty area also closes (configurable).
 - **Main menu:** the button next to the search field → Settings, Sort By, Display Mode, Scroll Sensitivity, Layout (import/export/organize).
-- **Reorder:** choose *Sort By → Custom* and drag the icons.
+- **Reorder:** drag an icon. The order on screen becomes the *Custom* order (replacing a previously saved one). Hold it over a side margin to change page.
+- **Add to the Dock:** drag an app onto the Dock.
+- **Delete:** press and hold an icon, then click its ×. Esc or a click on an empty area leaves edit mode.
 - **Folders:** right-click an app → *New folder with this app*, or drag an app onto a folder.
 - **Several at once:** ⌘+click to select, then right-click.
 - **Uninstall:** right-click → *Uninstall…* lists everything that will be moved to the Trash and asks for confirmation. System apps can't be uninstalled.
@@ -81,6 +85,7 @@ Sources/
 ├── AppDelegate.swift     One overlay window per display, shortcut/F4 (event tap), scroll gestures, menu bar
 ├── AppStore.swift        Scans app folders; reads name, icon, category and dates (Spotlight)
 ├── LauncherView.swift    Model (sorting, folders, selection) and SwiftUI views (grid, cells, open folder)
+├── CellInteraction.swift AppKit layer per icon: click, long press, drag and drop, context menu
 ├── LayoutStore.swift     JSON layout persistence keyed by bundle id; folder operations
 ├── LayoutTransfer.swift  Import from the system Launchpad, backup/restore, organize by category
 ├── UsageStats.swift      Per-app usage time (read-only SQLite)
